@@ -1,0 +1,67 @@
+---
+name: Build Custom Windows x64 (Local Hardware Cursor)
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+      - main
+      - local-hardware-cursor
+
+jobs:
+  build-windows-x64:
+    runs-on: windows-2025
+    env:
+      QT_VERSION: 6.12.1
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          submodules: 'recursive'
+          fetch-depth: 1
+
+      - name: Set CI Version
+        id: version
+        shell: pwsh
+        run: |
+          $sha = "${{ github.sha }}".Substring(0, 6)
+          echo "CI_VERSION=custom-$sha" >> $env:GITHUB_ENV
+
+      - name: Download Windows Dependencies
+        run: powershell ./setup-deps.ps1
+
+      - name: Install Qt 6 (MSVC x64)
+        uses: jurplel/install-qt-action@v4
+        with:
+          cache: true
+          set-env: false
+          add-tools-to-path: false
+          tools: tools_qtcreator_gui
+          version: ${{ env.QT_VERSION }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@073e34d7c2ab4ae6961ed7cca690b3abd5ba5a7e'
+
+      - name: Build Windows x64 Release
+        shell: cmd
+        run: |
+          set "PATH=%QT_PATH%;%PATH%"
+          scripts\build-arch.bat Release x64
+        env:
+          QT_PATH: ${{ runner.workspace }}\Qt\${{ env.QT_VERSION }}\msvc2022_64\bin
+
+      - name: Upload Moonlight.exe Only
+        uses: actions/upload-artifact@v4
+        with:
+          name: Moonlight-Custom-Win64-ExeOnly-${{ env.CI_VERSION }}
+          path: build/deploy-x64-release/Moonlight.exe
+          if-no-files-found: error
+
+      - name: Upload Full Portable Package (Matching Qt6 DLLs)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Moonlight-Custom-Win64-Full-${{ env.CI_VERSION }}
+          path: build/deploy-x64-release/*
+          if-no-files-found: error
