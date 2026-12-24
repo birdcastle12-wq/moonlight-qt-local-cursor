@@ -170,9 +170,9 @@ void SdlInputHandler::handleMouseMotionEvent(SDL_MouseMotionEvent* event)
             LiSendMousePositionEvent((short)x, (short)y, dst.w, dst.h);
         }
 
-        // Adjust the cursor visibility if applicable
+        // Keep the local OS hardware cursor always visible in absolute mouse mode
         if (mouseInVideoRegion ^ m_MouseWasInVideoRegion) {
-            SDL_ShowCursor((mouseInVideoRegion && m_MouseCursorCapturedVisibilityState == SDL_DISABLE) ? SDL_DISABLE : SDL_ENABLE);
+            SDL_ShowCursor(SDL_ENABLE);
             if (!mouseInVideoRegion && buttonState != 0) {
                 // If we still have a button pressed on leave, wait for that to come up
                 // before we stop sending mouse position events.

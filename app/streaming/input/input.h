@@ -152,6 +152,8 @@ public:
 
     bool isCaptureActive();
 
+    bool isAbsoluteMouseMode() const { return m_AbsoluteMouseMode; }
+
     bool isSystemKeyCaptureActive();
 
     void setCaptureActive(bool active);
