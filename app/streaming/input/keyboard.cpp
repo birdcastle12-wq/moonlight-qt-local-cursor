@@ -83,15 +83,20 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
 
     case KeyComboToggleCursorHide:
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "Detected show mouse combo");
+                    "Detected cursor hide combo: keeping client cursor visible and toggling host cursor");
 
         if (!SDL_GetRelativeMouseMode()) {
-            m_MouseCursorCapturedVisibilityState = !m_MouseCursorCapturedVisibilityState;
-            SDL_ShowCursor(m_MouseCursorCapturedVisibilityState);
+            // Always keep the client's local OS hardware cursor visible
+            m_MouseCursorCapturedVisibilityState = SDL_ENABLE;
+            SDL_ShowCursor(SDL_ENABLE);
         }
-        else {
-            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                        "Cursor can only be shown in remote desktop mouse mode");
+
+        // Forward Ctrl+Alt+Shift+N (VK_N = 0x4E) to Apollo/Sunshine so ONLY the host cursor hides/shows
+        {
+            const short vkN = (short)(0x4E | 0x8000);
+            const char mods = MODIFIER_CTRL | MODIFIER_ALT | MODIFIER_SHIFT;
+            LiSendKeyboardEvent2(vkN, KEY_ACTION_DOWN, mods, 0);
+            LiSendKeyboardEvent2(vkN, KEY_ACTION_UP, mods, 0);
         }
         break;
 

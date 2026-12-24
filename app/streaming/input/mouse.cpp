@@ -289,14 +289,22 @@ void SdlInputHandler::updatePointerRegionLock()
         return;
     }
 
-    // Our pointer lock behavior tracks with the fullscreen mode unless the user has
+    // Our pointer lock behavior tracks with the user's mode unless the user has
     // toggled it themselves using the keyboard shortcut. If that's the case, they
     // have full control over it and we don't touch it anymore.
     if (!m_PointerRegionLockToggledByUser) {
-        // Lock the pointer in true full-screen mode or in any fullscreen mode when only a single monitor is present
-        Uint32 fullscreenFlags = SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN_DESKTOP;
-        m_PointerRegionLockActive = (fullscreenFlags == SDL_WINDOW_FULLSCREEN) ||
-                                    (fullscreenFlags != 0 && SDL_GetNumVideoDisplays() == 1);
+        if (!m_RemoteDesktopMousePref) {
+            // When Remote Desktop Mouse Mode is NOT enabled in Moonlight settings,
+            // keep the local hardware cursor confined inside the Moonlight video region
+            // even in windowed or multi-monitor borderless fullscreen modes.
+            m_PointerRegionLockActive = true;
+        }
+        else {
+            // Lock the pointer in true full-screen mode or in any fullscreen mode when only a single monitor is present
+            Uint32 fullscreenFlags = SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN_DESKTOP;
+            m_PointerRegionLockActive = (fullscreenFlags == SDL_WINDOW_FULLSCREEN) ||
+                                        (fullscreenFlags != 0 && SDL_GetNumVideoDisplays() == 1);
+        }
     }
 
     // If region lock is enabled, grab the cursor so it can't accidentally leave our window.
@@ -316,6 +324,7 @@ void SdlInputHandler::updatePointerRegionLock()
 
         // SDL 2.0.18 lets us lock the cursor to a specific region
         SDL_SetWindowMouseRect(m_Window, &dst);
+        SDL_SetWindowMouseGrab(m_Window, SDL_TRUE);
 #elif SDL_VERSION_ATLEAST(2, 0, 15)
         // SDL 2.0.15 only lets us lock the cursor to the whole window
         SDL_SetWindowMouseGrab(m_Window, SDL_TRUE);
@@ -327,6 +336,7 @@ void SdlInputHandler::updatePointerRegionLock()
         // Allow the cursor to leave the bounds of our video region or window
 #if SDL_VERSION_ATLEAST(2, 0, 18)
         SDL_SetWindowMouseRect(m_Window, nullptr);
+        SDL_SetWindowMouseGrab(m_Window, SDL_FALSE);
 #elif SDL_VERSION_ATLEAST(2, 0, 15)
         SDL_SetWindowMouseGrab(m_Window, SDL_FALSE);
 #else
