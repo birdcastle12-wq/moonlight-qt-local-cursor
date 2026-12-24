@@ -224,6 +224,9 @@ private:
     void clSetAdaptiveTriggers(uint16_t controllerNumber, uint8_t eventFlags, uint8_t typeLeft, uint8_t typeRight, uint8_t *left, uint8_t *right);
 
     static
+    void clSetCursorShape(uint8_t visible, uint8_t hasShape, uint16_t width, uint16_t height, uint16_t hotspotX, uint16_t hotspotY, const uint8_t* argbData, uint32_t dataLength);
+
+    static
     int arInit(int audioConfiguration,
                const POPUS_MULTISTREAM_CONFIGURATION opusConfig,
                void* arContext, int arFlags);

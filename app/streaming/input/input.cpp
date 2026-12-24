@@ -23,6 +23,10 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
       m_KeyboardCaptureActive(false),
       m_CaptureSystemKeysMode(prefs.captureSysKeysMode),
       m_MouseCursorCapturedVisibilityState(SDL_ENABLE),
+      m_HostCustomCursor(nullptr),
+      m_HostCursorSyncActive(false),
+      m_HostCursorVisible(true),
+      m_AutoRelativeModeForHiddenCursor(false),
       m_LongPressTimer(0),
       m_StreamWidth(streamWidth),
       m_StreamHeight(streamHeight),
@@ -257,6 +261,12 @@ SdlInputHandler::~SdlInputHandler()
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, m_OldIgnoreDevices.toUtf8());
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT, m_OldIgnoreDevicesExcept.toUtf8());
 
+    if (m_HostCustomCursor != nullptr) {
+        SDL_SetCursor(SDL_GetDefaultCursor());
+        SDL_FreeCursor(m_HostCustomCursor);
+        m_HostCustomCursor = nullptr;
+    }
+
 #ifdef STEAM_LINK
     // Hide SDL's cursor on Steam Link after quitting the stream.
     // FIXME: We should also do this for other situations where SDL
@@ -289,10 +299,19 @@ void SdlInputHandler::notifyFocusLost()
 void SdlInputHandler::notifyFocusGained()
 {
     if (m_AbsoluteMouseMode) {
-        SDL_SetRelativeMouseMode(SDL_FALSE);
-        SDL_ShowCursor(SDL_ENABLE);
+        if (!m_AutoRelativeModeForHiddenCursor) {
+            SDL_SetRelativeMouseMode(SDL_FALSE);
+        }
         if (isCaptureActive()) {
+            if (m_HostCustomCursor != nullptr) {
+                SDL_SetCursor(m_HostCustomCursor);
+            }
+            SDL_ShowCursor((m_HostCursorSyncActive && !m_HostCursorVisible) ? SDL_DISABLE : SDL_ENABLE);
             updatePointerRegionLock();
+        }
+        else {
+            SDL_SetCursor(SDL_GetDefaultCursor());
+            SDL_ShowCursor(SDL_ENABLE);
         }
     }
 }
@@ -362,9 +381,13 @@ void SdlInputHandler::setCaptureActive(bool active)
 {
     if (active) {
         if (m_AbsoluteMouseMode) {
-            // Keep relative mouse mode disabled and always show the local hardware cursor
+            // Keep relative mouse mode disabled and show synced local hardware cursor
+            m_AutoRelativeModeForHiddenCursor = false;
             SDL_SetRelativeMouseMode(SDL_FALSE);
-            SDL_ShowCursor(SDL_ENABLE);
+            if (m_HostCustomCursor != nullptr) {
+                SDL_SetCursor(m_HostCustomCursor);
+            }
+            SDL_ShowCursor((m_HostCursorSyncActive && !m_HostCursorVisible) ? SDL_DISABLE : SDL_ENABLE);
             m_FakeMouseCaptureActive = true;
         }
         else if (SDL_SetRelativeMouseMode(SDL_TRUE) < 0) {
@@ -400,6 +423,13 @@ void SdlInputHandler::setCaptureActive(bool active)
         }
     }
     else {
+        if (m_AutoRelativeModeForHiddenCursor) {
+            m_AutoRelativeModeForHiddenCursor = false;
+            SDL_SetRelativeMouseMode(SDL_FALSE);
+        }
+
+        SDL_SetCursor(SDL_GetDefaultCursor());
+
         if (m_FakeMouseCaptureActive) {
             // Display the cursor again
             SDL_ShowCursor(SDL_ENABLE);
@@ -416,6 +446,73 @@ void SdlInputHandler::setCaptureActive(bool active)
 
     // Now update the keyboard grab
     updateKeyboardGrabState();
+}
+
+void SdlInputHandler::setHostCursorShape(HostCursorShapeEvent* shape)
+{
+    if (shape == nullptr) {
+        return;
+    }
+
+    m_HostCursorSyncActive = true;
+    m_HostCursorVisible = shape->visible;
+
+    if (shape->hasShape &&
+        shape->width > 0 &&
+        shape->height > 0 &&
+        shape->dataLength >= (uint32_t)shape->width * (uint32_t)shape->height * 4) {
+        SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormatFrom(shape->argbData,
+                                                                  shape->width,
+                                                                  shape->height,
+                                                                  32,
+                                                                  shape->width * 4,
+                                                                  SDL_PIXELFORMAT_ARGB8888);
+        if (surface != nullptr) {
+            int hotX = qMin((int)shape->hotspotX, (int)shape->width - 1);
+            int hotY = qMin((int)shape->hotspotY, (int)shape->height - 1);
+            SDL_Cursor* newCursor = SDL_CreateColorCursor(surface, hotX, hotY);
+            SDL_FreeSurface(surface);
+
+            if (newCursor != nullptr) {
+                if (isCaptureActive() && m_AbsoluteMouseMode && !m_AutoRelativeModeForHiddenCursor && !SDL_GetRelativeMouseMode()) {
+                    SDL_SetCursor(newCursor);
+                }
+                if (m_HostCustomCursor != nullptr) {
+                    SDL_FreeCursor(m_HostCustomCursor);
+                }
+                m_HostCustomCursor = newCursor;
+            }
+        }
+    }
+
+    if (isCaptureActive() && m_AbsoluteMouseMode) {
+        if (!m_HostCursorVisible) {
+            // If a mouse button is currently held (e.g., WoW right-click/left-click camera drag),
+            // switch seamlessly to relative mouse mode so 360-degree camera rotation works smoothly.
+            if (SDL_GetMouseState(nullptr, nullptr) != 0) {
+                if (!m_AutoRelativeModeForHiddenCursor) {
+                    m_AutoRelativeModeForHiddenCursor = true;
+                    SDL_SetRelativeMouseMode(SDL_TRUE);
+                }
+            }
+            else if (!m_AutoRelativeModeForHiddenCursor) {
+                SDL_ShowCursor(SDL_DISABLE);
+            }
+        }
+        else {
+            if (m_AutoRelativeModeForHiddenCursor) {
+                m_AutoRelativeModeForHiddenCursor = false;
+                SDL_SetRelativeMouseMode(SDL_FALSE);
+                updatePointerRegionLock();
+            }
+            if (m_HostCustomCursor != nullptr) {
+                SDL_SetCursor(m_HostCustomCursor);
+            }
+            SDL_ShowCursor(SDL_ENABLE);
+        }
+    }
+
+    SDL_free(shape);
 }
 
 void SdlInputHandler::handleTouchFingerEvent(SDL_TouchFingerEvent* event)

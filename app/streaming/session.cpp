@@ -28,6 +28,7 @@
 #define SDL_CODE_GAMECONTROLLER_SET_MOTION_EVENT_STATE 103
 #define SDL_CODE_GAMECONTROLLER_SET_CONTROLLER_LED 104
 #define SDL_CODE_GAMECONTROLLER_SET_ADAPTIVE_TRIGGERS 105
+#define SDL_CODE_SET_HOST_CURSOR_SHAPE 106
 
 #include <openssl/rand.h>
 
@@ -60,7 +61,8 @@ CONNECTION_LISTENER_CALLBACKS Session::k_ConnCallbacks = {
     Session::clRumbleTriggers,
     Session::clSetMotionEventState,
     Session::clSetControllerLED,
-    Session::clSetAdaptiveTriggers
+    Session::clSetAdaptiveTriggers,
+    Session::clSetCursorShape
 };
 
 Session* Session::s_ActiveSession;
@@ -272,6 +274,35 @@ void Session::clSetAdaptiveTriggers(uint16_t controllerNumber, uint8_t eventFlag
 
     setControllerLEDEvent.user.data2 = (void *) state;
     SDL_PushEvent(&setControllerLEDEvent);
+}
+
+void Session::clSetCursorShape(uint8_t visible, uint8_t hasShape, uint16_t width, uint16_t height, uint16_t hotspotX, uint16_t hotspotY, const uint8_t* argbData, uint32_t dataLength)
+{
+    uint32_t copyLen = (hasShape && argbData != nullptr) ? dataLength : 0;
+    size_t allocSize = sizeof(HostCursorShapeEvent) + (copyLen > 0 ? (copyLen - 1) : 0);
+    HostCursorShapeEvent* payload = (HostCursorShapeEvent*)SDL_malloc(allocSize);
+    if (payload == nullptr) {
+        return;
+    }
+
+    payload->visible = (visible != 0);
+    payload->hasShape = (hasShape != 0 && copyLen > 0);
+    payload->width = width;
+    payload->height = height;
+    payload->hotspotX = hotspotX;
+    payload->hotspotY = hotspotY;
+    payload->dataLength = copyLen;
+    if (copyLen > 0) {
+        SDL_memcpy(payload->argbData, argbData, copyLen);
+    }
+
+    SDL_Event cursorEvent = {};
+    cursorEvent.type = SDL_USEREVENT;
+    cursorEvent.user.code = SDL_CODE_SET_HOST_CURSOR_SHAPE;
+    cursorEvent.user.data1 = (void*)payload;
+    if (SDL_PushEvent(&cursorEvent) < 0) {
+        SDL_free(payload);
+    }
 }
 
 
@@ -1877,6 +1908,7 @@ void Session::exec()
     }
 
     m_InputHandler->setWindow(m_Window);
+    LiSendClientCursorSyncRequest(true);
 
     QSvgRenderer svgIconRenderer(QString(":/res/moonlight.svg"));
     QImage svgImage(ICON_SIZE, ICON_SIZE, QImage::Format_RGBA8888);
@@ -2035,6 +2067,9 @@ void Session::exec()
             case SDL_CODE_GAMECONTROLLER_SET_ADAPTIVE_TRIGGERS:
                 m_InputHandler->setAdaptiveTriggers((uint16_t)(uintptr_t)event.user.data1,
                                                     (DualSenseOutputReport *)event.user.data2);
+                break;
+            case SDL_CODE_SET_HOST_CURSOR_SHAPE:
+                m_InputHandler->setHostCursorShape((HostCursorShapeEvent*)event.user.data1);
                 break;
             default:
                 SDL_assert(false);

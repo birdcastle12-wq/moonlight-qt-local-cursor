@@ -69,6 +69,17 @@ struct DualSenseOutputReport{
     uint8_t lightbarBlue;
 };
 
+struct HostCursorShapeEvent {
+    bool visible;
+    bool hasShape;
+    uint16_t width;
+    uint16_t height;
+    uint16_t hotspotX;
+    uint16_t hotspotY;
+    uint32_t dataLength;
+    uint8_t argbData[1];
+};
+
 // activeGamepadMask is a short, so we're bounded by the number of mask bits
 #define MAX_GAMEPADS 16
 
@@ -127,6 +138,8 @@ public:
     void setControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, uint8_t b);
 
     void setAdaptiveTriggers(uint16_t controllerNumber, DualSenseOutputReport *report);
+
+    void setHostCursorShape(HostCursorShapeEvent* shape);
 
     void handleTouchFingerEvent(SDL_TouchFingerEvent* event);
 
@@ -228,6 +241,10 @@ private:
     QStringList m_IgnoreDeviceGuids;
     StreamingPreferences::CaptureSysKeysMode m_CaptureSystemKeysMode;
     int m_MouseCursorCapturedVisibilityState;
+    SDL_Cursor* m_HostCustomCursor;
+    bool m_HostCursorSyncActive;
+    bool m_HostCursorVisible;
+    bool m_AutoRelativeModeForHiddenCursor;
 
     struct {
         KeyCombo keyCombo;

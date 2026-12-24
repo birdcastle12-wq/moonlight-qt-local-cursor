@@ -119,7 +119,7 @@ void SdlInputHandler::handleMouseMotionEvent(SDL_MouseMotionEvent* event)
     // We should not reference the original event anymore
     event = nullptr;
 
-    if (m_AbsoluteMouseMode) {
+    if (m_AbsoluteMouseMode && !m_AutoRelativeModeForHiddenCursor) {
         int windowWidth, windowHeight;
         SDL_GetWindowSize(m_Window, &windowWidth, &windowHeight);
 
@@ -161,13 +161,22 @@ void SdlInputHandler::handleMouseMotionEvent(SDL_MouseMotionEvent* event)
             LiSendMousePositionEvent((short)x, (short)y, dst.w, dst.h);
         }
 
-        // Keep the local OS hardware cursor always visible in absolute mouse mode
+        // Apply synced host cursor shape/visibility inside the video region, and restore default OS arrow outside
         if (mouseInVideoRegion ^ m_MouseWasInVideoRegion) {
-            SDL_ShowCursor(SDL_ENABLE);
-            if (!mouseInVideoRegion && buttonState != 0) {
-                // If we still have a button pressed on leave, wait for that to come up
-                // before we stop sending mouse position events.
-                m_PendingMouseButtonsAllUpOnVideoRegionLeave = true;
+            if (mouseInVideoRegion) {
+                if (m_HostCustomCursor != nullptr) {
+                    SDL_SetCursor(m_HostCustomCursor);
+                }
+                SDL_ShowCursor((m_HostCursorSyncActive && !m_HostCursorVisible) ? SDL_DISABLE : SDL_ENABLE);
+            }
+            else {
+                SDL_SetCursor(SDL_GetDefaultCursor());
+                SDL_ShowCursor(SDL_ENABLE);
+                if (buttonState != 0) {
+                    // If we still have a button pressed on leave, wait for that to come up
+                    // before we stop sending mouse position events.
+                    m_PendingMouseButtonsAllUpOnVideoRegionLeave = true;
+                }
             }
         }
 

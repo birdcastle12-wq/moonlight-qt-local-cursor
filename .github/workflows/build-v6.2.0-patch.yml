@@ -22,6 +22,10 @@ jobs:
           submodules: 'recursive'
           fetch-depth: 1
 
+      - name: Apply moonlight-common-c Cursor Sync Patch
+        shell: bash
+        run: git -C moonlight-common-c/moonlight-common-c apply ../../patches/moonlight-common-c-cursor-sync.patch
+
       - name: Set CI Version
         shell: pwsh
         run: echo "CI_VERSION=6.2.0-local-cursor" >> $env:GITHUB_ENV
