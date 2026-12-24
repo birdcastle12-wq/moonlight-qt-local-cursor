@@ -1,0 +1,55 @@
+---
+name: Build Moonlight v6.2.0 Patch (Win64 Qt 6.12.0)
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - v6.2.0-local-cursor
+
+jobs:
+  build-v620-x64:
+    runs-on: windows-2025
+    env:
+      QT_VERSION: 6.12.0
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          submodules: 'recursive'
+          fetch-depth: 1
+
+      - name: Set CI Version
+        shell: pwsh
+        run: echo "CI_VERSION=6.2.0-local-cursor" >> $env:GITHUB_ENV
+
+      - name: Download Windows Dependencies (v19 for v6.2.0)
+        run: powershell ./setup-deps.ps1
+
+      - name: Install Qt 6.12.0 (MSVC x64)
+        uses: jurplel/install-qt-action@v4
+        with:
+          cache: true
+          set-env: false
+          add-tools-to-path: false
+          tools: tools_qtcreator_gui
+          version: ${{ env.QT_VERSION }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@073e34d7c2ab4ae6961ed7cca690b3abd5ba5a7e'
+
+      - name: Build Windows x64 Release (v6.2.0)
+        shell: cmd
+        run: |
+          set "PATH=%QT_PATH%;%PATH%"
+          scripts\build-arch.bat Release x64
+        env:
+          QT_PATH: ${{ runner.workspace }}\Qt\${{ env.QT_VERSION }}\msvc2022_64\bin
+
+      - name: Upload Moonlight 6.2.0 Patch EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: Moonlight-6.2.0-LocalCursor-ExePatch
+          path: build/deploy-x64-release/Moonlight.exe
+          if-no-files-found: error
